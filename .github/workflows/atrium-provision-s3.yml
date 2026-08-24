@@ -1,0 +1,71 @@
+name: Atrium provision S3
+
+on:
+  workflow_call:
+    inputs:
+      payload:
+        description: Versioned Atrium provisioning payload
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Reject non-Atrium dispatches
+        id: actor
+        env:
+          ACTOR: ${{ github.actor }}
+          PAYLOAD: ${{ inputs.payload }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ "$ACTOR" = "idp-inventory-staging[bot]" ]; then
+            exit 0
+          fi
+          node -e '
+            const { createHash } = require("node:crypto");
+            const { writeFileSync } = require("node:fs");
+            let payload;
+            try { payload = JSON.parse(process.env.PAYLOAD); } catch { payload = {}; }
+            writeFileSync("atrium-provision-result.json", `${JSON.stringify({
+              schemaVersion: 1,
+              requestId: typeof payload.requestId === "string" ? payload.requestId : null,
+              repositoryId: Number.isSafeInteger(payload.repositoryId) ? payload.repositoryId : null,
+              workflowRunId: process.env.RUN_ID,
+              payloadSha256: createHash("sha256").update(process.env.PAYLOAD).digest("hex"),
+              outcome: "failed",
+              errorCode: "invalid_actor",
+            }, null, 2)}\n`);
+          '
+          exit 1
+
+      - name: Check out pinned provisioning helper
+        if: success()
+        uses: actions/checkout@v4
+        with:
+          repository: opengovsg/atrium-provisioning-workflows
+          ref: 0284cee6cd93580a5f5d48818847d85958f1c646
+          path: .atrium-workflow
+          persist-credentials: false
+
+      - name: Validate and provision
+        if: success()
+        env:
+          ATRIUM_PAYLOAD: ${{ inputs.payload }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .atrium-workflow/.github/scripts/atrium-provision-s3.mjs
+
+      - name: Upload provisioning result
+        if: always() && hashFiles('atrium-provision-result.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: atrium-provision-result
+          path: atrium-provision-result.json
+          retention-days: 1
+          if-no-files-found: error
