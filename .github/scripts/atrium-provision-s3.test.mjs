@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parsePayload } from "./atrium-provision-s3.mjs";
+import { parsePayload, payloadFromEvent } from "./atrium-provision-s3.mjs";
 
 const sha = "a".repeat(40);
 const payload = {
@@ -29,4 +29,11 @@ test("accepts only the S3 walking-skeleton boundary", () => {
     () => parsePayload(JSON.stringify({ ...payload, changes: [{ ...payload.changes[0], contentBase64: "/w==" }] })),
     /invalid_utf8/,
   );
+});
+
+test("reads the payload only from the inherited dispatch event", () => {
+  const raw = JSON.stringify(payload);
+  assert.equal(payloadFromEvent(JSON.stringify({ inputs: { payload: raw } })), raw);
+  assert.equal(payloadFromEvent(JSON.stringify({ inputs: {} })), "");
+  assert.equal(payloadFromEvent("not json"), "");
 });
