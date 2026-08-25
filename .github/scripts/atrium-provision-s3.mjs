@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-const EXPECTED_ACTOR = "idp-inventory-staging[bot]";
+const EXPECTED_ACTOR = "atrium-idp[bot]";
 const RESULT_PATH = "atrium-provision-result.json";
 const BRANCH_PREFIX = "atrium/provision/";
 
@@ -114,6 +114,15 @@ export function parsePayload(raw) {
   });
   if (!hasModule) fail("invalid_payload");
   return payload;
+}
+
+export function payloadFromEvent(raw) {
+  try {
+    const event = JSON.parse(raw);
+    return typeof event?.inputs?.payload === "string" ? event.inputs.payload : "";
+  } catch {
+    return "";
+  }
 }
 
 function git(args, { allowFailure = false, cwd = process.cwd() } = {}) {
@@ -281,7 +290,9 @@ async function provision(raw) {
 }
 
 async function main() {
-  const raw = process.env.ATRIUM_PAYLOAD ?? "";
+  const raw = payloadFromEvent(
+    await readFile(process.env.GITHUB_EVENT_PATH ?? "", "utf8").catch(() => ""),
+  );
   let parsed;
   try {
     parsed = JSON.parse(raw);

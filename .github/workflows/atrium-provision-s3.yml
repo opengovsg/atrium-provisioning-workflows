@@ -2,11 +2,6 @@ name: Atrium provision S3
 
 on:
   workflow_call:
-    inputs:
-      payload:
-        description: Versioned Atrium provisioning payload
-        required: true
-        type: string
 
 permissions: {}
 
@@ -22,23 +17,20 @@ jobs:
         id: actor
         env:
           ACTOR: ${{ github.actor }}
-          PAYLOAD: ${{ inputs.payload }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          if [ "$ACTOR" = "idp-inventory-staging[bot]" ]; then
+          if [ "$ACTOR" = "atrium-idp[bot]" ]; then
             exit 0
           fi
+          # shellcheck disable=SC2016
           node -e '
-            const { createHash } = require("node:crypto");
             const { writeFileSync } = require("node:fs");
-            let payload;
-            try { payload = JSON.parse(process.env.PAYLOAD); } catch { payload = {}; }
             writeFileSync("atrium-provision-result.json", `${JSON.stringify({
               schemaVersion: 1,
-              requestId: typeof payload.requestId === "string" ? payload.requestId : null,
-              repositoryId: Number.isSafeInteger(payload.repositoryId) ? payload.repositoryId : null,
+              requestId: null,
+              repositoryId: null,
               workflowRunId: process.env.RUN_ID,
-              payloadSha256: createHash("sha256").update(process.env.PAYLOAD).digest("hex"),
+              payloadSha256: null,
               outcome: "failed",
               errorCode: "invalid_actor",
             }, null, 2)}\n`);
@@ -50,14 +42,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: opengovsg/atrium-provisioning-workflows
-          ref: 0284cee6cd93580a5f5d48818847d85958f1c646
+          ref: 77edb4184bc3b41ccda4186212daec81d3d5f3a8
           path: .atrium-workflow
           persist-credentials: false
 
       - name: Validate and provision
         if: success()
         env:
-          ATRIUM_PAYLOAD: ${{ inputs.payload }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node .atrium-workflow/.github/scripts/atrium-provision-s3.mjs
 
